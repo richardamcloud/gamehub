@@ -17,7 +17,7 @@
     </aside>
 
     <main class="content">
-      <div class="toolbar">
+      <div class="toolbar settings-bar">
         <label class="field-label">
           Size
           <select id="sizeSelect" aria-label="Board size"></select>
@@ -37,7 +37,13 @@
             <option value="teal">Teal</option>
           </select>
         </label>
-        <button class="tool-btn" id="btnComplete" type="button" title="New game">
+      </div>
+
+      <div class="stage" id="stage"></div>
+      <div class="status" id="status"></div>
+
+      <div class="toolbar actions-bar">
+        <button class="tool-btn" id="btnComplete" type="button" title="Next game" disabled>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
           <span>Complete</span>
         </button>
@@ -50,9 +56,6 @@
           <span>Undo</span>
         </button>
       </div>
-
-      <div class="stage" id="stage"></div>
-      <div class="status" id="status"></div>
     </main>
   </div>
 

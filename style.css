@@ -174,11 +174,19 @@ html, body {
 .tool-btn svg {
   flex-shrink: 0;
 }
-.tool-btn:hover {
+.tool-btn:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);
 }
+.tool-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 .tool-btn[hidden] { display: none; }
+
+.actions-bar {
+  margin-top: 4px;
+}
 
 .stage {
   display: flex;

@@ -445,6 +445,7 @@
     flagged: new Set(),
     mineOver: false,
     mineWon: false,
+    zipWon: false,
   };
 
   const stage = $("stage");
@@ -453,6 +454,7 @@
   const diffSelect = $("diffSelect");
   const colorSelect = $("colorSelect");
   const btnUndo = $("btnUndo");
+  const btnComplete = $("btnComplete");
 
   function applyColor(color) {
     state.color = color;
@@ -463,6 +465,19 @@
   function setStatus(msg, cls = "") {
     statusEl.textContent = msg || "";
     statusEl.className = "status" + (cls ? " " + cls : "");
+  }
+
+  function setCompleteEnabled(on) {
+    btnComplete.disabled = !on;
+  }
+
+  function isRoundFinished() {
+    if (state.game === "zip") return state.zipWon;
+    return state.mineWon || state.mineOver;
+  }
+
+  function syncCompleteButton() {
+    setCompleteEnabled(isRoundFinished());
   }
 
   function fillControls() {
@@ -503,7 +518,9 @@
       state.zip = makeZipPuzzle(state.zipSize, state.difficulty);
     }
     state.path = [];
+    state.zipWon = false;
     setStatus("");
+    syncCompleteButton();
     renderZip();
   }
 
@@ -619,6 +636,7 @@
 
   function tryAdd(cell) {
     if (!cell || !state.zip) return;
+    if (state.zipWon) return;
     if (state.path.length >= 2) {
       const prev = state.path[state.path.length - 2];
       if (prev.r === cell.r && prev.c === cell.c) {
@@ -642,7 +660,9 @@
     state.path.push({ r: cell.r, c: cell.c });
     renderZip();
     if (isComplete(state.zip, state.path)) {
+      state.zipWon = true;
       setStatus("Complete", "win");
+      syncCompleteButton();
     }
   }
 
@@ -678,9 +698,10 @@
   }
 
   function undoZip() {
-    if (!state.path.length) return;
+    if (!state.path.length || state.zipWon) return;
     state.path.pop();
     setStatus("");
+    syncCompleteButton();
     renderZip();
   }
 
@@ -697,6 +718,7 @@
     setStatus(
       `${state.mine.mineCount} mines · ${DIFFICULTIES.find((d) => d.id === state.difficulty)?.label || ""}`
     );
+    syncCompleteButton();
     renderMines();
   }
 
@@ -763,6 +785,7 @@
       for (const mk of m.mines) state.opened.add(mk);
       state.mineOver = true;
       setStatus("Boom", "lose");
+      syncCompleteButton();
       renderMines();
       return;
     }
@@ -810,6 +833,7 @@
     if (state.opened.size === total - m.mineCount) {
       state.mineWon = true;
       setStatus("Cleared", "win");
+      syncCompleteButton();
     }
   }
 
@@ -825,7 +849,7 @@
   }
 
   function onComplete() {
-    // New game
+    if (!isRoundFinished()) return;
     if (state.game === "zip") startZip(true);
     else startMines(true);
   }
@@ -868,7 +892,7 @@
   colorSelect.addEventListener("change", onColorChange);
 
   window.addEventListener("keydown", (e) => {
-    if (state.game !== "zip" || !state.zip) return;
+    if (state.game !== "zip" || !state.zip || state.zipWon) return;
     if (e.key === "z" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       undoZip();
