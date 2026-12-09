@@ -829,7 +829,7 @@
     else startMines();
   }
 
-  function onNew() {
+  function onReset() {
     if (state.game === "zip") startZip();
     else startMines();
   }
@@ -854,7 +854,7 @@
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.addEventListener("click", () => switchGame(btn.dataset.game));
   });
-  $("btnNew").addEventListener("click", onNew);
+  $("btnReset").addEventListener("click", onReset);
   $("btnUndo").addEventListener("click", undoZip);
   sizeSelect.addEventListener("change", onSizeChange);
   diffSelect.addEventListener("change", onDiffChange);
