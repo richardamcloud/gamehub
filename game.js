@@ -4,21 +4,34 @@
 
   const ZIP_MIN = 4;
   const ZIP_MAX = 10;
-  const MINE_SIZES = [
-    { size: 8, mines: 10, label: "8×8 · 10 mines" },
-    { size: 9, mines: 12, label: "9×9 · 12 mines" },
-    { size: 10, mines: 15, label: "10×10 · 15 mines" },
-    { size: 12, mines: 25, label: "12×12 · 25 mines" },
-    { size: 16, mines: 40, label: "16×16 · 40 mines" },
+  const MINE_SIZES = [8, 9, 10, 12, 16];
+
+  const DIFFICULTIES = [
+    { id: "easy", label: "Easy" },
+    { id: "medium", label: "Medium" },
+    { id: "hard", label: "Hard" },
+    { id: "expert", label: "Expert" },
   ];
+
+  // Zip: more checkpoints + fewer walls = easier
+  const ZIP_DIFF = {
+    easy: { walls: [0.12, 0.22], mutate: 1 },
+    medium: { walls: [0.28, 0.45], mutate: 2 },
+    hard: { walls: [0.45, 0.65], mutate: 3 },
+    expert: { walls: [0.6, 0.82], mutate: 4 },
+  };
+
+  // Mines: density of board cells that are mines
+  const MINE_DIFF = {
+    easy: 0.12,
+    medium: 0.16,
+    hard: 0.22,
+    expert: 0.28,
+  };
 
   // ---------- helpers ----------
   const $ = (id) => document.getElementById(id);
   const keyOf = (r, c) => `${r},${c}`;
-  const parseKey = (k) => {
-    const [r, c] = k.split(",").map(Number);
-    return { r, c };
-  };
   const isAdj = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.c - b.c) === 1;
   const edgeKey = (a, b) => {
     const A = keyOf(a.r, a.c);
@@ -58,6 +71,11 @@
     return a;
   }
 
+  function cellPx() {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue("--cell");
+    return parseFloat(raw) || 44;
+  }
+
   // ---------- ZIP engine ----------
   function serpentine(size) {
     const path = [];
@@ -84,8 +102,7 @@
     });
   }
 
-  /** Build a winding Hamiltonian path via Warnsdorff-biased DFS with serpentine fallback */
-  function generatePath(size, rng) {
+  function generatePath(size, rng, mutateMult) {
     const total = size * size;
     const start = { r: randInt(rng, 0, size - 1), c: randInt(rng, 0, size - 1) };
     let best = null;
@@ -153,9 +170,7 @@
     }
 
     if (!best) best = transform(serpentine(size), size, rng);
-
-    // Extra winding: random 2×2 ribbon flips
-    best = mutatePath(best, size, rng, size * size * 3);
+    best = mutatePath(best, size, rng, size * size * mutateMult);
     return best;
   }
 
@@ -173,7 +188,6 @@
       const idxs = keys.map((k) => cur.findIndex((p) => keyOf(p.r, p.c) === k));
       if (idxs.some((i) => i < 0)) continue;
       const sorted = idxs.slice().sort((x, y) => x - y);
-      // Flip when path snakes through the square as two consecutive pairs
       if (!(sorted[1] === sorted[0] + 1 && sorted[3] === sorted[2] + 1)) continue;
       if (sorted[2] !== sorted[1] + 1) continue;
       const i1 = sorted[1];
@@ -191,24 +205,42 @@
     return cur;
   }
 
-  /**
-   * Harder puzzles:
-   * - Fewer checkpoints as grids grow (forces long ambiguous stretches)
-   * - Many walls on non-solution edges
-   */
-  function checkpointCountFor(size, rng) {
-    // size 4 → ~4–5, size 10 → ~5–7 (sparse)
-    const min = Math.max(3, Math.floor(size * 0.45));
-    const max = Math.max(min, Math.floor(size * 0.7));
-    return randInt(rng, min, max);
+  function checkpointCountFor(size, diff, rng) {
+    const lo = Math.max(
+      3,
+      Math.floor(
+        size *
+          (diff === "easy"
+            ? 0.85
+            : diff === "medium"
+              ? 0.6
+              : diff === "hard"
+                ? 0.45
+                : 0.35)
+      )
+    );
+    const hi = Math.max(
+      lo,
+      Math.floor(
+        size *
+          (diff === "easy"
+            ? 1.15
+            : diff === "medium"
+              ? 0.85
+              : diff === "hard"
+                ? 0.65
+                : 0.5)
+      )
+    );
+    return randInt(rng, Math.min(lo, size * size - 1), Math.min(hi, size * size - 1));
   }
 
-  function wallCountFor(size, rng) {
+  function wallCountFor(size, diff, rng) {
+    const cfg = ZIP_DIFF[diff] || ZIP_DIFF.medium;
     const cells = size * size;
-    // Aggressive walls: ~18–32% of non-solution edges
-    const min = Math.floor(cells * 0.35);
-    const max = Math.floor(cells * 0.7);
-    return randInt(rng, min, max);
+    const min = Math.floor(cells * cfg.walls[0]);
+    const max = Math.floor(cells * cfg.walls[1]);
+    return randInt(rng, min, Math.max(min, max));
   }
 
   function pickCheckpoints(solution, count, rng) {
@@ -217,15 +249,13 @@
     const mids = [];
     for (let i = 1; i < n - 1; i++) mids.push(i);
 
-    // Prefer uneven spacing so segments vary in length (harder)
     const picks = [];
-    const need = count - 2;
+    const need = Math.max(0, count - 2);
     const sorted = shuffle(rng, mids);
+    const minGap = Math.max(2, Math.floor(n / (count + 2)));
     for (const idx of sorted) {
       if (picks.length >= need) break;
-      if (picks.every((p) => Math.abs(p - idx) >= Math.max(2, Math.floor(n / (count + 2))))) {
-        picks.push(idx);
-      }
+      if (picks.every((p) => Math.abs(p - idx) >= minGap)) picks.push(idx);
     }
     while (picks.length < need && sorted.length) {
       const idx = sorted.pop();
@@ -265,19 +295,21 @@
     return new Set(shuffle(rng, candidates).slice(0, Math.min(count, candidates.length)));
   }
 
-  function makeZipPuzzle(size) {
-    const seed = `zip-${size}-${Date.now()}-${Math.random()}`;
+  function makeZipPuzzle(size, difficulty) {
+    const diff = ZIP_DIFF[difficulty] ? difficulty : "medium";
+    const seed = `zip-${size}-${diff}-${Date.now()}-${Math.random()}`;
     const rng = createRng(seed);
-    const solution = generatePath(size, rng);
-    const cpN = checkpointCountFor(size, rng);
+    const solution = generatePath(size, rng, ZIP_DIFF[diff].mutate);
+    const cpN = checkpointCountFor(size, diff, rng);
     const { checkpoints, numberAt, checkpointCount } = pickCheckpoints(
       solution,
       cpN,
       rng
     );
-    const walls = generateWalls(size, solution, wallCountFor(size, rng), rng);
+    const walls = generateWalls(size, solution, wallCountFor(size, diff, rng), rng);
     return {
       size,
+      difficulty: diff,
       solution,
       checkpoints,
       numberAt,
@@ -342,7 +374,55 @@
     return expect === puzzle.checkpointCount + 1;
   }
 
+  /** Smooth SVG path through cell centers with rounded corners */
+  function buildSmoothPathD(cells, cs) {
+    if (!cells.length) return "";
+    const pts = cells.map((p) => ({
+      x: (p.c + 0.5) * cs,
+      y: (p.r + 0.5) * cs,
+    }));
+    if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+
+    const radius = Math.min(cs * 0.42, 20);
+    let d = `M ${pts[0].x} ${pts[0].y}`;
+
+    for (let i = 1; i < pts.length - 1; i++) {
+      const prev = pts[i - 1];
+      const cur = pts[i];
+      const next = pts[i + 1];
+      const dx1 = cur.x - prev.x;
+      const dy1 = cur.y - prev.y;
+      const dx2 = next.x - cur.x;
+      const dy2 = next.y - cur.y;
+      const len1 = Math.hypot(dx1, dy1) || 1;
+      const len2 = Math.hypot(dx2, dy2) || 1;
+      const turning = Math.abs(dx1 * dy2 - dy1 * dx2) > 0.01;
+
+      if (!turning) {
+        d += ` L ${cur.x} ${cur.y}`;
+        continue;
+      }
+
+      const r = Math.min(radius, len1 / 2, len2 / 2);
+      const ax = cur.x - (dx1 / len1) * r;
+      const ay = cur.y - (dy1 / len1) * r;
+      const bx = cur.x + (dx2 / len2) * r;
+      const by = cur.y + (dy2 / len2) * r;
+      d += ` L ${ax} ${ay} Q ${cur.x} ${cur.y} ${bx} ${by}`;
+    }
+
+    const last = pts[pts.length - 1];
+    d += ` L ${last.x} ${last.y}`;
+    return d;
+  }
+
   // ---------- Minesweeper ----------
+  function mineCountFor(size, difficulty) {
+    const density = MINE_DIFF[difficulty] || MINE_DIFF.medium;
+    const n = Math.round(size * size * density);
+    return Math.max(1, Math.min(n, size * size - 1));
+  }
+
   function makeMineField(size, mineCount) {
     const mines = new Set();
     while (mines.size < mineCount) {
@@ -373,7 +453,8 @@
   const state = {
     game: "zip",
     zipSize: 6,
-    mineIdx: 0,
+    mineSize: 8,
+    difficulty: "medium",
     zip: null,
     path: [],
     drawing: false,
@@ -387,6 +468,7 @@
   const stage = $("stage");
   const statusEl = $("status");
   const sizeSelect = $("sizeSelect");
+  const diffSelect = $("diffSelect");
   const btnUndo = $("btnUndo");
 
   function setStatus(msg, cls = "") {
@@ -394,7 +476,7 @@
     statusEl.className = "status" + (cls ? " " + cls : "");
   }
 
-  function fillSizeSelect() {
+  function fillControls() {
     sizeSelect.innerHTML = "";
     if (state.game === "zip") {
       for (let n = ZIP_MIN; n <= ZIP_MAX; n++) {
@@ -406,20 +488,29 @@
       }
       btnUndo.hidden = false;
     } else {
-      MINE_SIZES.forEach((m, i) => {
+      MINE_SIZES.forEach((n) => {
         const opt = document.createElement("option");
-        opt.value = String(i);
-        opt.textContent = m.label;
-        if (i === state.mineIdx) opt.selected = true;
+        opt.value = String(n);
+        opt.textContent = `${n}×${n}`;
+        if (n === state.mineSize) opt.selected = true;
         sizeSelect.appendChild(opt);
       });
       btnUndo.hidden = true;
     }
+
+    diffSelect.innerHTML = "";
+    DIFFICULTIES.forEach((d) => {
+      const opt = document.createElement("option");
+      opt.value = d.id;
+      opt.textContent = d.label;
+      if (d.id === state.difficulty) opt.selected = true;
+      diffSelect.appendChild(opt);
+    });
   }
 
   // ---------- ZIP UI ----------
   function startZip() {
-    state.zip = makeZipPuzzle(state.zipSize);
+    state.zip = makeZipPuzzle(state.zipSize, state.difficulty);
     state.path = [];
     setStatus("");
     renderZip();
@@ -428,108 +519,102 @@
   function renderZip() {
     const p = state.zip;
     const size = p.size;
+    const cs = cellPx();
+
+    const wrap = document.createElement("div");
+    wrap.className = "zip-wrap";
+    wrap.id = "zipBoard";
+
     const board = document.createElement("div");
     board.className = "zip-board";
-    board.style.gridTemplateColumns = `repeat(${size}, var(--cell))`;
-    board.id = "zipBoard";
+    board.style.gridTemplateColumns = `repeat(${size}, ${cs}px)`;
+    board.style.gridTemplateRows = `repeat(${size}, ${cs}px)`;
 
-    const pathIdx = new Map(state.path.map((c, i) => [keyOf(c.r, c.c), i]));
-    const pathSet = new Set(pathIdx.keys());
+    const pathSet = new Set(state.path.map((c) => keyOf(c.r, c.c)));
     const nextNum = maxCpOnPath(p, state.path) + 1;
     const nextCp = p.checkpoints[nextNum];
     const tip = state.path[state.path.length - 1];
+
+    const wallsLayer = document.createElement("div");
+    wallsLayer.className = "zip-walls";
+    wallsLayer.style.width = `${size * cs}px`;
+    wallsLayer.style.height = `${size * cs}px`;
+
+    const numsLayer = document.createElement("div");
+    numsLayer.className = "zip-nums";
+    numsLayer.style.width = `${size * cs}px`;
+    numsLayer.style.height = `${size * cs}px`;
 
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
         const cell = document.createElement("div");
         cell.className = "zip-cell";
+        cell.style.width = `${cs}px`;
+        cell.style.height = `${cs}px`;
         cell.dataset.r = r;
         cell.dataset.c = c;
         if (c === size - 1) cell.classList.add("edge-right");
         if (r === size - 1) cell.classList.add("edge-bottom");
 
         const k = keyOf(r, c);
-        const num = p.numberAt[k];
-        if (num != null) {
-          const span = document.createElement("span");
-          span.className = "num";
-          span.textContent = String(num);
-          cell.appendChild(span);
-          if (nextCp && nextCp.r === r && nextCp.c === c) cell.classList.add("next");
-        }
-
-        if (pathSet.has(k)) {
-          cell.classList.add("in-path");
-          const idx = pathIdx.get(k);
-          // center dot for path cells without number (or always subtle)
-          if (num == null) {
-            const dot = document.createElement("div");
-            dot.className = "dot";
-            cell.appendChild(dot);
-          }
-          if (idx < state.path.length - 1) {
-            const nxt = state.path[idx + 1];
-            if (nxt.r === r && nxt.c === c + 1) {
-              const seg = document.createElement("div");
-              seg.className = "seg seg-h right";
-              cell.appendChild(seg);
-            } else if (nxt.r === r && nxt.c === c - 1) {
-              const seg = document.createElement("div");
-              seg.className = "seg seg-h left";
-              cell.appendChild(seg);
-            } else if (nxt.r === r + 1 && nxt.c === c) {
-              const seg = document.createElement("div");
-              seg.className = "seg seg-v down";
-              cell.appendChild(seg);
-            } else if (nxt.r === r - 1 && nxt.c === c) {
-              const seg = document.createElement("div");
-              seg.className = "seg seg-v up";
-              cell.appendChild(seg);
-            }
-          }
-          // also draw inbound half from previous for continuous look
-          if (idx > 0) {
-            const prev = state.path[idx - 1];
-            if (prev.r === r && prev.c === c - 1) {
-              const seg = document.createElement("div");
-              seg.className = "seg seg-h left";
-              cell.appendChild(seg);
-            } else if (prev.r === r && prev.c === c + 1) {
-              const seg = document.createElement("div");
-              seg.className = "seg seg-h right";
-              cell.appendChild(seg);
-            } else if (prev.r === r - 1 && prev.c === c) {
-              const seg = document.createElement("div");
-              seg.className = "seg seg-v up";
-              cell.appendChild(seg);
-            } else if (prev.r === r + 1 && prev.c === c) {
-              const seg = document.createElement("div");
-              seg.className = "seg seg-v down";
-              cell.appendChild(seg);
-            }
-          }
-        }
-
+        if (pathSet.has(k)) cell.classList.add("in-path");
         if (tip && tip.r === r && tip.c === c) cell.classList.add("active");
+        board.appendChild(cell);
 
-        // walls on right / bottom edges of this cell
         if (c + 1 < size && isBlocked(p.walls, { r, c }, { r, c: c + 1 })) {
           const w = document.createElement("div");
           w.className = "wall wall-right";
-          cell.appendChild(w);
+          w.style.left = `${(c + 1) * cs - 2}px`;
+          w.style.top = `${r * cs + cs * 0.19}px`;
+          w.style.height = `${cs * 0.62}px`;
+          wallsLayer.appendChild(w);
         }
         if (r + 1 < size && isBlocked(p.walls, { r, c }, { r: r + 1, c })) {
           const w = document.createElement("div");
           w.className = "wall wall-bottom";
-          cell.appendChild(w);
+          w.style.top = `${(r + 1) * cs - 2}px`;
+          w.style.left = `${c * cs + cs * 0.19}px`;
+          w.style.width = `${cs * 0.62}px`;
+          wallsLayer.appendChild(w);
         }
 
-        board.appendChild(cell);
+        const num = p.numberAt[k];
+        if (num != null) {
+          const chip = document.createElement("span");
+          chip.className = "num";
+          chip.textContent = String(num);
+          chip.style.left = `${c * cs}px`;
+          chip.style.top = `${r * cs}px`;
+          chip.style.width = `${cs * 0.58}px`;
+          chip.style.height = `${cs * 0.58}px`;
+          chip.style.marginLeft = `${cs * 0.21}px`;
+          chip.style.marginTop = `${cs * 0.21}px`;
+          if (nextCp && nextCp.r === r && nextCp.c === c) chip.classList.add("next");
+          numsLayer.appendChild(chip);
+        }
       }
     }
 
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.classList.add("zip-path-svg");
+    svg.setAttribute("viewBox", `0 0 ${size * cs} ${size * cs}`);
+    svg.setAttribute("width", String(size * cs));
+    svg.setAttribute("height", String(size * cs));
+
+    if (state.path.length) {
+      const pathEl = document.createElementNS(svgNS, "path");
+      pathEl.setAttribute("class", "path-stroke");
+      pathEl.setAttribute("d", buildSmoothPathD(state.path, cs));
+      svg.appendChild(pathEl);
+    }
+
+    wrap.appendChild(board);
+    wrap.appendChild(svg);
+    wrap.appendChild(wallsLayer);
+    wrap.appendChild(numsLayer);
     stage.innerHTML = "";
-    stage.appendChild(board);
+    stage.appendChild(wrap);
     bindZipPointerOnce();
   }
 
@@ -572,7 +657,7 @@
 
   function onZipDown(e) {
     if (state.game !== "zip") return;
-    if (!e.target.closest(".zip-board")) return;
+    if (!e.target.closest("#zipBoard")) return;
     e.preventDefault();
     state.drawing = true;
     const pt = e.touches ? e.touches[0] : e;
@@ -610,13 +695,13 @@
 
   // ---------- Minesweeper UI ----------
   function startMines() {
-    const cfg = MINE_SIZES[state.mineIdx];
-    state.mine = makeMineField(cfg.size, cfg.mines);
+    const mines = mineCountFor(state.mineSize, state.difficulty);
+    state.mine = makeMineField(state.mineSize, mines);
     state.opened = new Set();
     state.flagged = new Set();
     state.mineOver = false;
     state.mineWon = false;
-    setStatus(`${cfg.mines} mines`);
+    setStatus(`${mines} mines · ${DIFFICULTIES.find((d) => d.id === state.difficulty)?.label || ""}`);
     renderMines();
   }
 
@@ -680,7 +765,6 @@
     const m = state.mine;
 
     if (m.mines.has(k)) {
-      // reveal all mines
       for (const mk of m.mines) state.opened.add(mk);
       state.mineOver = true;
       setStatus("Boom", "lose");
@@ -688,7 +772,6 @@
       return;
     }
 
-    // flood fill zeros
     const stack = [{ r, c }];
     while (stack.length) {
       const cur = stack.pop();
@@ -741,7 +824,7 @@
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.game === name);
     });
-    fillSizeSelect();
+    fillControls();
     if (name === "zip") startZip();
     else startMines();
   }
@@ -756,9 +839,15 @@
       state.zipSize = +sizeSelect.value;
       startZip();
     } else {
-      state.mineIdx = +sizeSelect.value;
+      state.mineSize = +sizeSelect.value;
       startMines();
     }
+  }
+
+  function onDiffChange() {
+    state.difficulty = diffSelect.value;
+    if (state.game === "zip") startZip();
+    else startMines();
   }
 
   // ---------- init ----------
@@ -768,6 +857,7 @@
   $("btnNew").addEventListener("click", onNew);
   $("btnUndo").addEventListener("click", undoZip);
   sizeSelect.addEventListener("change", onSizeChange);
+  diffSelect.addEventListener("change", onDiffChange);
 
   window.addEventListener("keydown", (e) => {
     if (state.game !== "zip" || !state.zip) return;
@@ -793,6 +883,6 @@
     tryAdd({ r: tip.r + dr, c: tip.c + dc });
   });
 
-  fillSizeSelect();
+  fillControls();
   startZip();
 })();
