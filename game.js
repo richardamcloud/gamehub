@@ -498,8 +498,10 @@
   }
 
   // ---------- ZIP UI ----------
-  function startZip() {
-    state.zip = makeZipPuzzle(state.zipSize, state.difficulty);
+  function startZip(fresh = true) {
+    if (fresh || !state.zip) {
+      state.zip = makeZipPuzzle(state.zipSize, state.difficulty);
+    }
     state.path = [];
     setStatus("");
     renderZip();
@@ -683,14 +685,18 @@
   }
 
   // ---------- Minesweeper UI ----------
-  function startMines() {
-    const mines = mineCountFor(state.mineSize, state.difficulty);
-    state.mine = makeMineField(state.mineSize, mines);
+  function startMines(fresh = true) {
+    if (fresh || !state.mine) {
+      const mines = mineCountFor(state.mineSize, state.difficulty);
+      state.mine = makeMineField(state.mineSize, mines);
+    }
     state.opened = new Set();
     state.flagged = new Set();
     state.mineOver = false;
     state.mineWon = false;
-    setStatus(`${mines} mines · ${DIFFICULTIES.find((d) => d.id === state.difficulty)?.label || ""}`);
+    setStatus(
+      `${state.mine.mineCount} mines · ${DIFFICULTIES.find((d) => d.id === state.difficulty)?.label || ""}`
+    );
     renderMines();
   }
 
@@ -818,25 +824,32 @@
     else startMines();
   }
 
+  function onComplete() {
+    // New game
+    if (state.game === "zip") startZip(true);
+    else startMines(true);
+  }
+
   function onReset() {
-    if (state.game === "zip") startZip();
-    else startMines();
+    // Restart current puzzle / minefield
+    if (state.game === "zip") startZip(false);
+    else startMines(false);
   }
 
   function onSizeChange() {
     if (state.game === "zip") {
       state.zipSize = +sizeSelect.value;
-      startZip();
+      startZip(true);
     } else {
       state.mineSize = +sizeSelect.value;
-      startMines();
+      startMines(true);
     }
   }
 
   function onDiffChange() {
     state.difficulty = diffSelect.value;
-    if (state.game === "zip") startZip();
-    else startMines();
+    if (state.game === "zip") startZip(true);
+    else startMines(true);
   }
 
   function onColorChange() {
@@ -847,6 +860,7 @@
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.addEventListener("click", () => switchGame(btn.dataset.game));
   });
+  $("btnComplete").addEventListener("click", onComplete);
   $("btnReset").addEventListener("click", onReset);
   $("btnUndo").addEventListener("click", undoZip);
   sizeSelect.addEventListener("change", onSizeChange);

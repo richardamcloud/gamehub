@@ -37,8 +37,18 @@
             <option value="teal">Teal</option>
           </select>
         </label>
-        <button class="ghost-btn" id="btnReset" type="button">Reset</button>
-        <button class="ghost-btn" id="btnUndo" type="button" hidden>Undo</button>
+        <button class="tool-btn" id="btnComplete" type="button" title="New game">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+          <span>Complete</span>
+        </button>
+        <button class="tool-btn" id="btnReset" type="button" title="Restart current game">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+          <span>Reset</span>
+        </button>
+        <button class="tool-btn" id="btnUndo" type="button" title="Undo" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6.3 2.6L3 13"/></svg>
+          <span>Undo</span>
+        </button>
       </div>
 
       <div class="stage" id="stage"></div>

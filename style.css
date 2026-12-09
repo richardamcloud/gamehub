@@ -147,26 +147,38 @@ html, body {
   font-weight: 600;
 }
 
-.field-label select {
+.field-label select,
+.tool-btn {
+  height: 38px;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 8px 10px;
   font-size: 0.9rem;
-}
-
-.ghost-btn {
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 14px;
   font-weight: 600;
   cursor: pointer;
 }
-.ghost-btn:hover { border-color: var(--accent); color: var(--accent); }
-.ghost-btn[hidden] { display: none; }
+
+.field-label select {
+  padding: 0 10px;
+}
+
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  line-height: 1;
+}
+.tool-btn svg {
+  flex-shrink: 0;
+}
+.tool-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.tool-btn[hidden] { display: none; }
 
 .stage {
   display: flex;
