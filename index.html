@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-color="pink">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -25,6 +25,17 @@
         <label class="field-label">
           Difficulty
           <select id="diffSelect" aria-label="Difficulty"></select>
+        </label>
+        <label class="field-label">
+          Color
+          <select id="colorSelect" aria-label="Color theme">
+            <option value="pink">Pink</option>
+            <option value="blue">Blue</option>
+            <option value="green">Green</option>
+            <option value="orange">Orange</option>
+            <option value="purple">Purple</option>
+            <option value="teal">Teal</option>
+          </select>
         </label>
         <button class="ghost-btn" id="btnReset" type="button">Reset</button>
         <button class="ghost-btn" id="btnUndo" type="button" hidden>Undo</button>

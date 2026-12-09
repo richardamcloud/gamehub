@@ -13,20 +13,20 @@
     { id: "expert", label: "Expert" },
   ];
 
-  // Zip: more checkpoints + fewer walls = easier
+  // Zip: wall ratios are of non-solution edges; sparse checkpoints = harder
   const ZIP_DIFF = {
-    easy: { walls: [0.12, 0.22], mutate: 1 },
-    medium: { walls: [0.28, 0.45], mutate: 2 },
-    hard: { walls: [0.45, 0.65], mutate: 3 },
-    expert: { walls: [0.6, 0.82], mutate: 4 },
+    easy: { walls: [0.1, 0.2], mutate: 1, gapDiv: 10 },
+    medium: { walls: [0.35, 0.5], mutate: 3, gapDiv: 6 },
+    hard: { walls: [0.6, 0.78], mutate: 5, gapDiv: 4 },
+    expert: { walls: [0.82, 0.96], mutate: 7, gapDiv: 3 },
   };
 
-  // Mines: density of board cells that are mines
+  // Mines: denser boards on higher difficulty
   const MINE_DIFF = {
-    easy: 0.12,
-    medium: 0.16,
-    hard: 0.22,
-    expert: 0.28,
+    easy: 0.14,
+    medium: 0.2,
+    hard: 0.3,
+    expert: 0.38,
   };
 
   // ---------- helpers ----------
@@ -206,44 +206,19 @@
   }
 
   function checkpointCountFor(size, diff, rng) {
-    const lo = Math.max(
-      3,
-      Math.floor(
-        size *
-          (diff === "easy"
-            ? 0.85
-            : diff === "medium"
-              ? 0.6
-              : diff === "hard"
-                ? 0.45
-                : 0.35)
-      )
-    );
-    const hi = Math.max(
-      lo,
-      Math.floor(
-        size *
-          (diff === "easy"
-            ? 1.15
-            : diff === "medium"
-              ? 0.85
-              : diff === "hard"
-                ? 0.65
-                : 0.5)
-      )
-    );
-    return randInt(rng, Math.min(lo, size * size - 1), Math.min(hi, size * size - 1));
+    const cap = size * size - 1;
+    // Dense guidance on easy; near start/end-only on expert
+    const ranges = {
+      easy: [Math.max(5, Math.round(size * 1.4)), Math.max(6, Math.round(size * 2.0))],
+      medium: [Math.max(4, Math.round(size * 0.8)), Math.max(5, Math.round(size * 1.1))],
+      hard: [3, Math.max(3, Math.round(size * 0.5))],
+      expert: [3, Math.min(4, Math.max(3, Math.floor(size * 0.35)))],
+    };
+    const [lo, hi] = ranges[diff] || ranges.medium;
+    return randInt(rng, Math.min(lo, cap), Math.min(Math.max(lo, hi), cap));
   }
 
-  function wallCountFor(size, diff, rng) {
-    const cfg = ZIP_DIFF[diff] || ZIP_DIFF.medium;
-    const cells = size * size;
-    const min = Math.floor(cells * cfg.walls[0]);
-    const max = Math.floor(cells * cfg.walls[1]);
-    return randInt(rng, min, Math.max(min, max));
-  }
-
-  function pickCheckpoints(solution, count, rng) {
+  function pickCheckpoints(solution, count, rng, diff) {
     const n = solution.length;
     const indices = [0];
     const mids = [];
@@ -252,7 +227,8 @@
     const picks = [];
     const need = Math.max(0, count - 2);
     const sorted = shuffle(rng, mids);
-    const minGap = Math.max(2, Math.floor(n / (count + 2)));
+    const gapDiv = (ZIP_DIFF[diff] || ZIP_DIFF.medium).gapDiv;
+    const minGap = Math.max(2, Math.floor(n / gapDiv));
     for (const idx of sorted) {
       if (picks.length >= need) break;
       if (picks.every((p) => Math.abs(p - idx) >= minGap)) picks.push(idx);
@@ -274,7 +250,7 @@
     return { checkpoints, numberAt, checkpointCount: indices.length };
   }
 
-  function generateWalls(size, solution, count, rng) {
+  function generateWalls(size, solution, diff, rng) {
     const solEdges = new Set();
     for (let i = 0; i < solution.length - 1; i++) {
       solEdges.add(edgeKey(solution[i], solution[i + 1]));
@@ -292,6 +268,10 @@
         }
       }
     }
+    const cfg = ZIP_DIFF[diff] || ZIP_DIFF.medium;
+    const lo = Math.floor(candidates.length * cfg.walls[0]);
+    const hi = Math.floor(candidates.length * cfg.walls[1]);
+    const count = randInt(rng, lo, Math.max(lo, hi));
     return new Set(shuffle(rng, candidates).slice(0, Math.min(count, candidates.length)));
   }
 
@@ -304,9 +284,10 @@
     const { checkpoints, numberAt, checkpointCount } = pickCheckpoints(
       solution,
       cpN,
-      rng
+      rng,
+      diff
     );
-    const walls = generateWalls(size, solution, wallCountFor(size, diff, rng), rng);
+    const walls = generateWalls(size, solution, diff, rng);
     return {
       size,
       difficulty: diff,
@@ -455,6 +436,7 @@
     zipSize: 6,
     mineSize: 8,
     difficulty: "medium",
+    color: "pink",
     zip: null,
     path: [],
     drawing: false,
@@ -469,7 +451,14 @@
   const statusEl = $("status");
   const sizeSelect = $("sizeSelect");
   const diffSelect = $("diffSelect");
+  const colorSelect = $("colorSelect");
   const btnUndo = $("btnUndo");
+
+  function applyColor(color) {
+    state.color = color;
+    document.documentElement.setAttribute("data-color", color);
+    if (colorSelect) colorSelect.value = color;
+  }
 
   function setStatus(msg, cls = "") {
     statusEl.textContent = msg || "";
@@ -850,6 +839,10 @@
     else startMines();
   }
 
+  function onColorChange() {
+    applyColor(colorSelect.value);
+  }
+
   // ---------- init ----------
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.addEventListener("click", () => switchGame(btn.dataset.game));
@@ -858,6 +851,7 @@
   $("btnUndo").addEventListener("click", undoZip);
   sizeSelect.addEventListener("change", onSizeChange);
   diffSelect.addEventListener("change", onDiffChange);
+  colorSelect.addEventListener("change", onColorChange);
 
   window.addEventListener("keydown", (e) => {
     if (state.game !== "zip" || !state.zip) return;
@@ -883,6 +877,7 @@
     tryAdd({ r: tip.r + dr, c: tip.c + dc });
   });
 
+  applyColor(state.color);
   fillControls();
   startZip();
 })();
