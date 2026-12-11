@@ -8,7 +8,7 @@
 </head>
 <body>
   <div class="shell">
-    <aside class="sidebar">
+    <aside class="sidebar nav-sidebar">
       <div class="brand">Games</div>
       <nav class="nav">
         <button class="nav-item active" data-game="zip" type="button">Zip Game</button>
@@ -16,17 +16,18 @@
       </nav>
     </aside>
 
-    <main class="content">
-      <div class="toolbar settings-bar">
-        <label class="field-label">
+    <aside class="tools-sidebar" id="toolsSidebar">
+      <div class="tools-section">
+        <div class="tools-title">Settings</div>
+        <label class="field-label stacked">
           Size
           <select id="sizeSelect" aria-label="Board size"></select>
         </label>
-        <label class="field-label">
+        <label class="field-label stacked">
           Difficulty
           <select id="diffSelect" aria-label="Difficulty"></select>
         </label>
-        <label class="field-label">
+        <label class="field-label stacked">
           Color
           <select id="colorSelect" aria-label="Color theme">
             <option value="pink">Pink</option>
@@ -39,24 +40,34 @@
         </label>
       </div>
 
-      <div class="stage" id="stage"></div>
-      <div class="status" id="status"></div>
-
-      <div class="toolbar actions-bar">
-        <button class="tool-btn" id="btnComplete" type="button" title="Next game" disabled>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-          <span>Complete</span>
+      <div class="tools-section actions-section">
+        <div class="tools-title">Actions</div>
+        <button class="tool-btn" id="btnNew" type="button" title="New game">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          <span>New</span>
         </button>
-        <button class="tool-btn" id="btnReset" type="button" title="Restart current game">
+        <button class="tool-btn" id="btnRestart" type="button" title="Restart current game">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
-          <span>Reset</span>
+          <span>Restart</span>
         </button>
         <button class="tool-btn" id="btnUndo" type="button" title="Undo" hidden>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6.3 2.6L3 13"/></svg>
           <span>Undo</span>
         </button>
       </div>
+    </aside>
+
+    <main class="content">
+      <div class="stage" id="stage"></div>
+      <div class="congrats" id="congrats" hidden>Congratulations!</div>
+      <div class="status" id="status"></div>
     </main>
+
+    <aside class="history-sidebar" id="historySidebar">
+      <div class="brand history-brand">History</div>
+      <div class="history-list" id="historyList"></div>
+      <div class="history-empty" id="historyEmpty">No completed Zip games yet</div>
+    </aside>
   </div>
 
   <script src="game.js"></script>

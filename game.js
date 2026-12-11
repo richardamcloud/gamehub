@@ -71,9 +71,37 @@
     return a;
   }
 
-  function cellPx() {
-    const raw = getComputedStyle(document.documentElement).getPropertyValue("--cell");
-    return parseFloat(raw) || 44;
+  const HISTORY_KEY = "zip_history_v1";
+  const HISTORY_MAX = 12;
+
+  function cellPx(boardSize) {
+    const stage = document.getElementById("stage");
+    const availW = Math.max(160, (stage?.clientWidth || 420) - 8);
+    const availH = Math.max(160, (stage?.clientHeight || 420) - 8);
+    const n = Math.max(4, boardSize || 6);
+    const fit = Math.floor(Math.min(availW, availH) / n);
+    return Math.max(22, Math.min(48, fit));
+  }
+
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem(HISTORY_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveHistory(list) {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_MAX)));
+  }
+
+  function pushZipHistory(entry) {
+    const list = loadHistory();
+    list.unshift(entry);
+    saveHistory(list);
+    renderHistory();
   }
 
   // ---------- ZIP engine ----------
@@ -450,11 +478,15 @@
 
   const stage = $("stage");
   const statusEl = $("status");
+  const congratsEl = $("congrats");
   const sizeSelect = $("sizeSelect");
   const diffSelect = $("diffSelect");
   const colorSelect = $("colorSelect");
   const btnUndo = $("btnUndo");
-  const btnComplete = $("btnComplete");
+  const historySidebar = $("historySidebar");
+  const historyList = $("historyList");
+  const historyEmpty = $("historyEmpty");
+  const shell = document.querySelector(".shell");
 
   function applyColor(color) {
     state.color = color;
@@ -467,17 +499,30 @@
     statusEl.className = "status" + (cls ? " " + cls : "");
   }
 
-  function setCompleteEnabled(on) {
-    btnComplete.disabled = !on;
+  function setCongrats(on, text = "Congratulations!") {
+    if (!congratsEl) return;
+    congratsEl.hidden = !on;
+    if (on) congratsEl.textContent = text;
   }
 
-  function isRoundFinished() {
-    if (state.game === "zip") return state.zipWon;
-    return state.mineWon || state.mineOver;
+  function renderHistory() {
+    const list = loadHistory();
+    historyList.innerHTML = "";
+    historyEmpty.hidden = list.length > 0;
+    list.slice(0, HISTORY_MAX).forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "history-item";
+      row.innerHTML = `<div class="hi-title">${item.size}×${item.size} · ${item.difficulty}</div>
+        <div class="hi-meta">${item.when}</div>`;
+      historyList.appendChild(row);
+    });
   }
 
-  function syncCompleteButton() {
-    setCompleteEnabled(isRoundFinished());
+  function syncSidePanels() {
+    const zip = state.game === "zip";
+    historySidebar.hidden = !zip;
+    shell.classList.toggle("no-history", !zip);
+    btnUndo.hidden = !zip;
   }
 
   function fillControls() {
@@ -490,7 +535,6 @@
         if (n === state.zipSize) opt.selected = true;
         sizeSelect.appendChild(opt);
       }
-      btnUndo.hidden = false;
     } else {
       MINE_SIZES.forEach((n) => {
         const opt = document.createElement("option");
@@ -499,7 +543,6 @@
         if (n === state.mineSize) opt.selected = true;
         sizeSelect.appendChild(opt);
       });
-      btnUndo.hidden = true;
     }
 
     diffSelect.innerHTML = "";
@@ -510,6 +553,7 @@
       if (d.id === state.difficulty) opt.selected = true;
       diffSelect.appendChild(opt);
     });
+    syncSidePanels();
   }
 
   // ---------- ZIP UI ----------
@@ -520,14 +564,15 @@
     state.path = [];
     state.zipWon = false;
     setStatus("");
-    syncCompleteButton();
+    setCongrats(false);
     renderZip();
   }
 
   function renderZip() {
     const p = state.zip;
     const size = p.size;
-    const cs = cellPx();
+    const cs = cellPx(size);
+    document.documentElement.style.setProperty("--cell", `${cs}px`);
 
     const wrap = document.createElement("div");
     wrap.className = "zip-wrap";
@@ -661,8 +706,20 @@
     renderZip();
     if (isComplete(state.zip, state.path)) {
       state.zipWon = true;
-      setStatus("Complete", "win");
-      syncCompleteButton();
+      setStatus("");
+      setCongrats(true, "Congratulations!");
+      const diffLabel =
+        DIFFICULTIES.find((d) => d.id === state.difficulty)?.label || state.difficulty;
+      pushZipHistory({
+        size: state.zip.size,
+        difficulty: diffLabel,
+        when: new Date().toLocaleString(undefined, {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      });
     }
   }
 
@@ -701,7 +758,7 @@
     if (!state.path.length || state.zipWon) return;
     state.path.pop();
     setStatus("");
-    syncCompleteButton();
+    setCongrats(false);
     renderZip();
   }
 
@@ -718,12 +775,15 @@
     setStatus(
       `${state.mine.mineCount} mines · ${DIFFICULTIES.find((d) => d.id === state.difficulty)?.label || ""}`
     );
-    syncCompleteButton();
+    setCongrats(false);
     renderMines();
   }
 
   function renderMines() {
     const m = state.mine;
+    const cs = cellPx(m.size);
+    document.documentElement.style.setProperty("--cell", `${cs}px`);
+
     const wrap = document.createElement("div");
     const meta = document.createElement("div");
     meta.className = "mine-meta";
@@ -732,7 +792,7 @@
 
     const board = document.createElement("div");
     board.className = "mine-board";
-    board.style.gridTemplateColumns = `repeat(${m.size}, var(--cell))`;
+    board.style.gridTemplateColumns = `repeat(${m.size}, ${cs}px)`;
 
     for (let r = 0; r < m.size; r++) {
       for (let c = 0; c < m.size; c++) {
@@ -785,7 +845,7 @@
       for (const mk of m.mines) state.opened.add(mk);
       state.mineOver = true;
       setStatus("Boom", "lose");
-      syncCompleteButton();
+      setCongrats(false);
       renderMines();
       return;
     }
@@ -832,8 +892,8 @@
     const total = m.size * m.size;
     if (state.opened.size === total - m.mineCount) {
       state.mineWon = true;
-      setStatus("Cleared", "win");
-      syncCompleteButton();
+      setStatus("");
+      setCongrats(true, "Congratulations!");
     }
   }
 
@@ -848,14 +908,12 @@
     else startMines();
   }
 
-  function onComplete() {
-    if (!isRoundFinished()) return;
+  function onNew() {
     if (state.game === "zip") startZip(true);
     else startMines(true);
   }
 
-  function onReset() {
-    // Restart current puzzle / minefield
+  function onRestart() {
     if (state.game === "zip") startZip(false);
     else startMines(false);
   }
@@ -884,12 +942,16 @@
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.addEventListener("click", () => switchGame(btn.dataset.game));
   });
-  $("btnComplete").addEventListener("click", onComplete);
-  $("btnReset").addEventListener("click", onReset);
+  $("btnNew").addEventListener("click", onNew);
+  $("btnRestart").addEventListener("click", onRestart);
   $("btnUndo").addEventListener("click", undoZip);
   sizeSelect.addEventListener("change", onSizeChange);
   diffSelect.addEventListener("change", onDiffChange);
   colorSelect.addEventListener("change", onColorChange);
+  window.addEventListener("resize", () => {
+    if (state.game === "zip" && state.zip) renderZip();
+    else if (state.game === "mines" && state.mine) renderMines();
+  });
 
   window.addEventListener("keydown", (e) => {
     if (state.game !== "zip" || !state.zip || state.zipWon) return;
@@ -917,5 +979,6 @@
 
   applyColor(state.color);
   fillControls();
+  renderHistory();
   startZip();
 })();
