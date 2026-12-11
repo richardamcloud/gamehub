@@ -256,31 +256,66 @@ html, body {
 .history-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   overflow: hidden;
   flex: 1;
   min-height: 0;
 }
 
 .history-item {
+  position: relative;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
+  cursor: pointer;
+}
+.history-item:hover {
+  border-color: var(--accent);
+}
+.history-item.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
-.history-item .hi-title {
-  font-weight: 700;
-  font-size: 0.88rem;
-  color: var(--text);
+.history-item .hi-thumb {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #1a1e23;
+  display: block;
+}
+
+.history-item .hi-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 
 .history-item .hi-meta {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   color: var(--muted);
+  min-width: 0;
+}
+
+.history-item .hi-del {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.history-item .hi-del:hover {
+  color: var(--danger);
+  background: rgba(255, 107, 107, 0.12);
 }
 
 .history-empty {

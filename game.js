@@ -32,6 +32,10 @@
   // ---------- helpers ----------
   const $ = (id) => document.getElementById(id);
   const keyOf = (r, c) => `${r},${c}`;
+  const parseKey = (k) => {
+    const [r, c] = k.split(",").map(Number);
+    return { r, c };
+  };
   const isAdj = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.c - b.c) === 1;
   const edgeKey = (a, b) => {
     const A = keyOf(a.r, a.c);
@@ -71,8 +75,8 @@
     return a;
   }
 
-  const HISTORY_KEY = "zip_history_v1";
-  const HISTORY_MAX = 12;
+  const HISTORY_KEY = "zip_history_v2";
+  const HISTORY_MAX = 8;
 
   function computeCellPx(boardSize) {
     const content = document.querySelector(".content");
@@ -116,10 +120,126 @@
     localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_MAX)));
   }
 
+  function serializePuzzle(p) {
+    return {
+      size: p.size,
+      difficulty: p.difficulty,
+      checkpoints: p.checkpoints,
+      numberAt: p.numberAt,
+      checkpointCount: p.checkpointCount,
+      walls: [...p.walls],
+      solution: p.solution,
+      seed: p.seed,
+    };
+  }
+
+  function restorePuzzle(data) {
+    return {
+      size: data.size,
+      difficulty: data.difficulty,
+      checkpoints: data.checkpoints,
+      numberAt: data.numberAt,
+      checkpointCount: data.checkpointCount,
+      walls: new Set(data.walls || []),
+      solution: data.solution,
+      seed: data.seed,
+    };
+  }
+
+  function captureZipThumb(puzzle, path) {
+    const size = puzzle.size;
+    const cs = 20;
+    const canvas = document.createElement("canvas");
+    canvas.width = size * cs;
+    canvas.height = size * cs;
+    const ctx = canvas.getContext("2d");
+    const styles = getComputedStyle(document.documentElement);
+    const panel = styles.getPropertyValue("--panel").trim() || "#22262b";
+    const border = styles.getPropertyValue("--border").trim() || "#3a3f46";
+    const pathColor = styles.getPropertyValue("--path").trim() || "#6dda8b";
+    const pathSoft = styles.getPropertyValue("--path-soft").trim() || "rgba(109,218,139,0.22)";
+    const wall = styles.getPropertyValue("--wall").trim() || "#f3f2ef";
+    const numBg = styles.getPropertyValue("--num-bg").trim() || "#f3f2ef";
+    const numFg = styles.getPropertyValue("--num-fg").trim() || "#1b1f23";
+
+    ctx.fillStyle = panel;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const pathSet = new Set((path || []).map((p) => keyOf(p.r, p.c)));
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        const x = c * cs;
+        const y = r * cs;
+        if (pathSet.has(keyOf(r, c))) {
+          ctx.fillStyle = pathSoft;
+          ctx.fillRect(x, y, cs, cs);
+        }
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, cs - 1, cs - 1);
+      }
+    }
+
+    if (path && path.length > 1) {
+      ctx.strokeStyle = pathColor;
+      ctx.lineWidth = Math.max(3, cs * 0.22);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      path.forEach((p, i) => {
+        const x = (p.c + 0.5) * cs;
+        const y = (p.r + 0.5) * cs;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    for (const edge of puzzle.walls) {
+      const [a, b] = edge.split("|");
+      const [r1, c1] = a.split(",").map(Number);
+      const [r2, c2] = b.split(",").map(Number);
+      ctx.fillStyle = wall;
+      if (r1 === r2) {
+        const c = Math.max(c1, c2);
+        ctx.fillRect(c * cs - 1, r1 * cs + cs * 0.22, 2, cs * 0.56);
+      } else {
+        const r = Math.max(r1, r2);
+        ctx.fillRect(c1 * cs + cs * 0.22, r * cs - 1, cs * 0.56, 2);
+      }
+    }
+
+    Object.keys(puzzle.numberAt || {}).forEach((k) => {
+      const { r, c } = parseKey(k);
+      const num = puzzle.numberAt[k];
+      const cx = (c + 0.5) * cs;
+      const cy = (r + 0.5) * cs;
+      const rad = cs * 0.28;
+      ctx.fillStyle = numBg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = numFg;
+      ctx.font = `bold ${Math.max(8, cs * 0.32)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(num), cx, cy + 0.5);
+    });
+
+    return canvas.toDataURL("image/png");
+  }
+
   function pushZipHistory(entry) {
-    const list = loadHistory();
+    const list = loadHistory().filter((h) => h.id !== entry.id);
     list.unshift(entry);
     saveHistory(list);
+    renderHistory();
+  }
+
+  function deleteZipHistory(id) {
+    const list = loadHistory().filter((h) => h.id !== id);
+    saveHistory(list);
+    if (state.activeHistoryId === id) state.activeHistoryId = null;
     renderHistory();
   }
 
@@ -495,6 +615,7 @@
     zipWon: false,
     cellPx: 0,
     cellForSize: 0,
+    activeHistoryId: null,
   };
 
   const stage = $("stage");
@@ -532,11 +653,59 @@
     historyEmpty.hidden = list.length > 0;
     list.slice(0, HISTORY_MAX).forEach((item) => {
       const row = document.createElement("div");
-      row.className = "history-item";
-      row.innerHTML = `<div class="hi-title">${item.size}×${item.size} · ${item.difficulty}</div>
-        <div class="hi-meta">${item.when}</div>`;
+      row.className =
+        "history-item" + (state.activeHistoryId === item.id ? " is-active" : "");
+      row.title = `${item.size}×${item.size} · ${item.difficultyLabel || item.difficulty}`;
+
+      const img = document.createElement("img");
+      img.className = "hi-thumb";
+      img.alt = "Completed Zip board";
+      img.src = item.thumb || "";
+      img.draggable = false;
+
+      const rowMeta = document.createElement("div");
+      rowMeta.className = "hi-row";
+      const meta = document.createElement("div");
+      meta.className = "hi-meta";
+      meta.textContent = item.when || "";
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "hi-del";
+      del.title = "Delete";
+      del.setAttribute("aria-label", "Delete history item");
+      del.textContent = "✕";
+      del.addEventListener("click", (e) => {
+        e.stopPropagation();
+        deleteZipHistory(item.id);
+      });
+      rowMeta.appendChild(meta);
+      rowMeta.appendChild(del);
+
+      row.appendChild(img);
+      row.appendChild(rowMeta);
+      row.addEventListener("click", () => loadZipFromHistory(item));
       historyList.appendChild(row);
     });
+  }
+
+  function loadZipFromHistory(item) {
+    if (!item?.puzzle) return;
+    state.game = "zip";
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.game === "zip");
+    });
+    state.zip = restorePuzzle(item.puzzle);
+    state.zipSize = state.zip.size;
+    state.difficulty = state.zip.difficulty || state.difficulty;
+    state.path = (item.path || []).map((p) => ({ r: p.r, c: p.c }));
+    state.zipWon = isComplete(state.zip, state.path);
+    state.activeHistoryId = item.id;
+    setStatus("");
+    setCongrats(state.zipWon, "Congratulations!");
+    fillControls();
+    ensureCellPx(state.zip.size, true);
+    renderZip();
+    renderHistory();
   }
 
   function syncSidePanels() {
@@ -581,6 +750,7 @@
   function startZip(fresh = true) {
     if (fresh || !state.zip) {
       state.zip = makeZipPuzzle(state.zipSize, state.difficulty);
+      state.activeHistoryId = null;
     }
     state.path = [];
     state.zipWon = false;
@@ -588,6 +758,7 @@
     setCongrats(false);
     ensureCellPx(state.zip.size, true);
     renderZip();
+    renderHistory();
   }
 
   function renderZip() {
@@ -729,18 +900,27 @@
       state.zipWon = true;
       setStatus("");
       setCongrats(true, "Congratulations!");
+      const diffId = state.zip.difficulty || state.difficulty;
       const diffLabel =
-        DIFFICULTIES.find((d) => d.id === state.difficulty)?.label || state.difficulty;
-      pushZipHistory({
+        DIFFICULTIES.find((d) => d.id === diffId)?.label || diffId;
+      const id = `zip-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const entry = {
+        id,
         size: state.zip.size,
-        difficulty: diffLabel,
+        difficulty: diffId,
+        difficultyLabel: diffLabel,
         when: new Date().toLocaleString(undefined, {
           month: "short",
           day: "numeric",
           hour: "2-digit",
           minute: "2-digit",
         }),
-      });
+        thumb: captureZipThumb(state.zip, state.path),
+        puzzle: serializePuzzle(state.zip),
+        path: state.path.map((p) => ({ r: p.r, c: p.c })),
+      };
+      state.activeHistoryId = id;
+      pushZipHistory(entry);
     }
   }
 
