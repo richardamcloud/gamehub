@@ -74,13 +74,32 @@
   const HISTORY_KEY = "zip_history_v1";
   const HISTORY_MAX = 12;
 
-  function cellPx(boardSize) {
-    const stage = document.getElementById("stage");
-    const availW = Math.max(160, (stage?.clientWidth || 420) - 8);
-    const availH = Math.max(160, (stage?.clientHeight || 420) - 8);
+  function computeCellPx(boardSize) {
+    const content = document.querySelector(".content");
+    const stageEl = document.getElementById("stage");
+    const availW = Math.max(
+      240,
+      (stageEl?.clientWidth || content?.clientWidth || window.innerWidth - 400) - 16
+    );
+    const availH = Math.max(
+      240,
+      (stageEl?.clientHeight || content?.clientHeight || window.innerHeight - 80) - 16
+    );
     const n = Math.max(4, boardSize || 6);
     const fit = Math.floor(Math.min(availW, availH) / n);
-    return Math.max(22, Math.min(48, fit));
+    // Prefer a comfortable cell; allow up to 56px when space allows
+    return Math.max(28, Math.min(56, fit));
+  }
+
+  function ensureCellPx(boardSize, force = false) {
+    if (!force && state.cellPx > 0 && state.cellForSize === boardSize) {
+      return state.cellPx;
+    }
+    const cs = computeCellPx(boardSize);
+    state.cellPx = cs;
+    state.cellForSize = boardSize;
+    document.documentElement.style.setProperty("--cell", `${cs}px`);
+    return cs;
   }
 
   function loadHistory() {
@@ -464,7 +483,7 @@
     zipSize: 6,
     mineSize: 8,
     difficulty: "medium",
-    color: "pink",
+    color: "green",
     zip: null,
     path: [],
     drawing: false,
@@ -474,6 +493,8 @@
     mineOver: false,
     mineWon: false,
     zipWon: false,
+    cellPx: 0,
+    cellForSize: 0,
   };
 
   const stage = $("stage");
@@ -501,7 +522,7 @@
 
   function setCongrats(on, text = "Congratulations!") {
     if (!congratsEl) return;
-    congratsEl.hidden = !on;
+    congratsEl.classList.toggle("is-on", !!on);
     if (on) congratsEl.textContent = text;
   }
 
@@ -565,14 +586,14 @@
     state.zipWon = false;
     setStatus("");
     setCongrats(false);
+    ensureCellPx(state.zip.size, true);
     renderZip();
   }
 
   function renderZip() {
     const p = state.zip;
     const size = p.size;
-    const cs = cellPx(size);
-    document.documentElement.style.setProperty("--cell", `${cs}px`);
+    const cs = ensureCellPx(size, false);
 
     const wrap = document.createElement("div");
     wrap.className = "zip-wrap";
@@ -776,13 +797,13 @@
       `${state.mine.mineCount} mines · ${DIFFICULTIES.find((d) => d.id === state.difficulty)?.label || ""}`
     );
     setCongrats(false);
+    ensureCellPx(state.mine.size, true);
     renderMines();
   }
 
   function renderMines() {
     const m = state.mine;
-    const cs = cellPx(m.size);
-    document.documentElement.style.setProperty("--cell", `${cs}px`);
+    const cs = ensureCellPx(m.size, false);
 
     const wrap = document.createElement("div");
     const meta = document.createElement("div");
@@ -948,9 +969,18 @@
   sizeSelect.addEventListener("change", onSizeChange);
   diffSelect.addEventListener("change", onDiffChange);
   colorSelect.addEventListener("change", onColorChange);
+  let resizeTimer = null;
   window.addEventListener("resize", () => {
-    if (state.game === "zip" && state.zip) renderZip();
-    else if (state.game === "mines" && state.mine) renderMines();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (state.game === "zip" && state.zip) {
+        ensureCellPx(state.zip.size, true);
+        renderZip();
+      } else if (state.game === "mines" && state.mine) {
+        ensureCellPx(state.mine.size, true);
+        renderMines();
+      }
+    }, 120);
   });
 
   window.addEventListener("keydown", (e) => {
